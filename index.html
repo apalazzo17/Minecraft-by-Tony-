@@ -95,7 +95,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <div id="stick"><div id="knob"></div></div>
   <div id="acts">
     <button id="hit" aria-label="Colpisci" hidden><svg viewBox="0 0 24 24"><path d="M20 4L9 15M20 4h-5L7 12M20 4v5l-8 8M5 12l7 7M8 16l-4 4"/></svg></button>
-    <button id="ham" aria-label="Martello: tieni premuto per scavare"><svg viewBox="0 0 24 24"><path d="M3 21L13 11M10 5l9 9M10 5l4-3 8 8-3 4M10 5L8 8l8 8 3-2"/></svg></button>
+    <button id="ham" aria-label="Martello: rompe il blocco davanti"><svg viewBox="0 0 24 24"><path d="M3 21L13 11M10 5l9 9M10 5l4-3 8 8-3 4M10 5L8 8l8 8 3-2"/></svg></button>
     <button id="fly" aria-label="Vola" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 15Q8 6 2 8q3 7 10 7Q16 6 22 8q-3 7-10 7z"/></svg></button>
     <button id="down" aria-label="Scendi"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 13l7 7 7-7"/></svg></button>
     <button id="jump" aria-label="Salta"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
@@ -347,22 +347,26 @@ const hammer=()=>mode==='C'||inv[MART3]?MART3:inv[MART2]?MART2:MART;
 function front(){const sn=-Math.sin(P.yaw),cs=-Math.cos(P.yaw),y=Math.floor(P.y+.05),still=!P.fly&&Math.hypot(P.vx,P.vz)<.6;
  const hs=P.pitch>.35?[2,1,0]:[1,0];for(const d of [.75,1.3])for(const h of hs){const c=[Math.floor(P.x+sn*d),y+h,Math.floor(P.z+cs*d)],b=get(...c);if(solid[b]&&inW(c[0],c[2]))return{c,b}}
  if(still||P.pitch<-.6)for(const d of [.9]){const c=[Math.floor(P.x+sn*d),y-1,Math.floor(P.z+cs*d)],b=get(...c);if(solid[b]&&inW(c[0],c[2]))return{c,b}}return{}}
-const target=()=>dig&&dig.front?front():ray(dig?dig.nx:0,dig?dig.ny:0);
+/* un tocco col martello basta: il blocco resta in lista finché non è rotto */
+let todo=[];
+const reach=c=>Math.hypot(c[0]+.5-P.x,c[1]+.5-P.y-1.3,c[2]+.5-P.z)<=REACH+.5;
+function smash(c){if(get(...c)===MADRE){toast('Questa roccia non si rompe');return}if(dig&&dig.once){if(todo.length<8&&!todo.some(d=>d.join()===c.join())&&dig.fix.join()!==c.join())todo.push(c)}else if(!dig)dig={fix:c,once:true,t:0}}
+const target=()=>dig&&dig.fix?(get(...dig.fix)&&get(...dig.fix)!==ACQUA&&reach(dig.fix)?{c:dig.fix,b:get(...dig.fix)}:{}):dig&&dig.front?front():ray(dig?dig.nx:0,dig?dig.ny:0);
 let dig=null; /* {c,t,nx,ny} */
-function digging(dt){if(!dig)return;dig.y0??=P.y;if(P.y<dig.y0-.8&&!P.fly){dig=null;return}const r=target();if(!r.c){dig.c=null;return}const key=r.c.join();if(dig.c!==key){dig.c=key;dig.t=0}dig.cell=r.c;dig.b=r.b;
+function digging(dt){if(!dig)return;dig.y0??=P.y;if(P.y<dig.y0-.8&&!P.fly){dig=null;return}const r=target();if(!r.c){if(dig.once){dig=null;if(todo.length)smash(todo.shift())}else dig.c=null;return}const key=r.c.join();if(dig.c!==key){dig.c=key;dig.t=0}dig.cell=r.c;dig.b=r.b;
  dig.t+=dt/(mode==='C'?Math.min(.18,B[r.b].h):B[r.b].h/B[hammer()].dig);if(r.b===MADRE)dig.t=0;dig.s=(dig.s||0)+dt;if(dig.s>.22){dig.s=0;snd('tap',r.b)}
- if(dig.t>=1){breakAt(r.c,r.b);dig.t=0;dig.c=null}}
+ if(dig.t>=1){breakAt(r.c,r.b);dig.t=0;dig.c=null;dig.n=1;if(dig.once){dig=null;if(todo.length)smash(todo.shift())}}}
 function breakAt([x,y,z],b){const l=[[x,y,z,0]],up=get(x,y+1,z);if(B[up]&&B[up].x){l.push([x,y+1,z,0]);gain(up,1)}
  /* l'acqua vicina riempie il buco */
  const wet=(a,e,c)=>[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]].some(d=>get(a+d[0],e+d[1],c+d[2])===ACQUA);
  if(y<=SEA&&wet(x,y,z)){l[0][3]=ACQUA;const seen=new Set([[x,y,z].join()]),q=[[x,y,z]];while(q.length&&l.length<80){const [a,e,c]=q.shift();for(const d of [[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]]){const n=[a+d[0],e+d[1],c+d[2]],k=n.join();if(!seen.has(k)&&inW(n[0],n[2])&&n[1]>0&&get(...n)===0){seen.add(k);q.push(n);l.push([...n,ACQUA])}}}}
  setBlocks(l);gain(b,1);snd('break',b);burst(x+.5,y+.5,z+.5,FT[b][0],14);check()}
-function gain(b,n){if(mode==='C')return;inv[b]=(inv[b]||0)+n;if(!slots.includes(b)){const i=slots.findIndex(s=>!s||!inv[s]);if(i>=0)slots[i]=b}bar()}
+function gain(b,n){if(mode==='C')return;inv[b]=(inv[b]||0)+n;if(!B[b].dig&&!slots.includes(b)){const i=slots.findIndex(s=>!s||!inv[s]);if(i>=0)slots[i]=b}bar()}
 const aimed=(l,r,w)=>l.find(m=>{const v=[m.x-cam.x,m.y+.5-cam.y,m.z-cam.z],t=v[0]*r.d[0]+v[1]*r.d[1]+v[2]*r.d[2];return t>0&&t<r.t+.8&&Math.hypot(m.x-P.x,m.y-P.y,m.z-P.z)<5&&Math.hypot(v[0]-r.d[0]*t,v[1]-r.d[1]*t,v[2]-r.d[2]*t)<w});
 function place(nx,ny){const r=ray(nx,ny);if(aimed(foes,r,.95)){strike();return}const m=aimed(mobs,r,.55);
  if(m){m.vy=6;m.joy=1.2;snd('chirp');burst(m.x,m.y+1,m.z,T.heart,7);return}
- const b=slots[sel];if(!r.c)return;if(!b||mode==='A'&&!inv[b]){toast(mode==='A'?'Prima raccogli dei blocchi con il martello':'Scegli un blocco dallo zaino');return}
- if(B[b].tool){toast(B[b].dig?'Tieni premuto il pulsante del martello per scavare':'La spada serve contro le ombre');return}let [x,y,z]=B[r.b].x?r.c:r.p;if(!inW(x,z)||y>=H||y<1)return;const at=get(x,y,z);if(at&&at!==ACQUA&&!B[at].x)return;
+ const b=slots[sel];if(!r.c)return;if(!b||B[b].dig||!have(b)){smash(r.c);return}if(mode==='A'&&!inv[b]){toast(mode==='A'?'Prima raccogli dei blocchi con il martello':'Scegli un blocco dallo zaino');return}
+ if(B[b].tool){toast('La spada serve contro le ombre');return}let [x,y,z]=B[r.b].x?r.c:r.p;if(!inW(x,z)||y>=H||y<1)return;const at=get(x,y,z);if(at&&at!==ACQUA&&!B[at].x)return;
  if(B[b].x&&![ERBA,TERRA,NEVE].includes(get(x,y-1,z))){toast('I fiori vogliono erba o terra');return}
  if(solid[b]&&x<P.x+PW&&x+1>P.x-PW&&z<P.z+PW&&z+1>P.z-PW&&y<P.y+PH&&y+1>P.y+.01){
   /* sotto i piedi: sali sul blocco se c'è spazio */
@@ -489,30 +493,31 @@ const icon={};function mkIcon(b){const c=document.createElement('canvas');c.widt
  icon[b]=c.toDataURL()}
 B.forEach((b,i)=>{if(b&&i!==ACQUA&&i!==MADRE)mkIcon(i)});
 const ITEMS=Object.keys(icon).map(Number);
-const have=b=>mode==='C'?!B[b].tool:inv[b]>0;
-function bar(){$('bar').innerHTML=slots.map((b,i)=>`<button class="slot" data-i="${i}" aria-pressed="${i===sel}" aria-label="${b&&have(b)?B[b].n:'Vuoto'}">${b&&have(b)?`<img src="${icon[b]}" alt="">`+(mode==='A'?`<b>${inv[b]}</b>`:''):''}</button>`).join('')+`<button class="slot" id="bag" aria-label="Zaino"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M5 10q0-5 7-5t7 5v10H5zM9 5V3h6v2M8 14h8v6H8z"/></svg></button>`}
-$('bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='bag')return openBag();sel=+b.dataset.i;bar();if(slots[sel]&&have(slots[sel]))toast(B[slots[sel]].n,900)};
+const have=b=>B[b].dig?b===MART||b===hammer():mode==='C'?!B[b].tool:inv[b]>0;
+const ic=b=>icon[B[b].dig?hammer():b];
+function bar(){$('bar').innerHTML=slots.map((b,i)=>`<button class="slot" data-i="${i}" aria-pressed="${i===sel}" aria-label="${b&&have(b)?B[b].n:'Vuoto'}">${b&&have(b)?`<img src="${ic(b)}" alt="">`+(mode==='A'&&!B[b].tool?`<b>${inv[b]}</b>`:''):''}</button>`).join('')+`<button class="slot" id="bag" aria-label="Zaino"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M5 10q0-5 7-5t7 5v10H5zM9 5V3h6v2M8 14h8v6H8z"/></svg></button>`}
+$('bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='bag')return openBag();sel=+b.dataset.i;bar();if(slots[sel]&&have(slots[sel]))toast(B[slots[sel]].dig?'Martello: tocca un blocco per romperlo':B[slots[sel]].tool?B[slots[sel]].n:B[slots[sel]].n+': tocca dove piazzarlo',1400)};
 let tt;function toast(s,ms=2200){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),ms)}
 const REC=[[ASSI,4,[[TRONCO,1]]],[SPADA,1,[[ASSI,2],[TRONCO,1]]],[SPADA2,1,[[CRISTALLO,2],[ASSI,1]]],[MART2,1,[[PIETRA,3],[ASSI,2]]],[MART3,1,[[CRISTALLO,3],[ASSI,2]]],[MATTONI,2,[[PIETRA,2]]],[VETRO,2,[[SABBIA,2]]],[TEGOLE,2,[[TERRA,2]]],[LANTERNA,3,[[CRISTALLO,1],[ASSI,2]]]];
-function bagUI(){const l=ITEMS.filter(have);$('hint').textContent=l.length>1?'Tocca un blocco per metterlo nella casella scelta della barra.':'Hai solo il martello. Tieni premuto il suo pulsante davanti a un blocco per raccoglierlo.';
- $('grid').innerHTML=l.map(b=>`<button data-b="${b}"><img src="${icon[b]}" alt=""><span>${B[b].n}${mode==='A'?' × '+inv[b]:''}</span></button>`).join('');
+function bagUI(){const l=ITEMS.filter(b=>B[b].dig?b===hammer():have(b));$('hint').textContent=l.length>1?'Tocca un blocco per metterlo nella casella scelta della barra.':'Hai solo il martello. Selezionalo e tocca un blocco per raccoglierlo.';
+ $('grid').innerHTML=l.map(b=>`<button data-b="${b}"><img src="${icon[b]}" alt=""><span>${B[b].n}${mode==='A'&&!B[b].tool?' × '+inv[b]:''}</span></button>`).join('');
  $('craft').hidden=mode==='C';$('rec').innerHTML=REC.map(([o,n,q],i)=>`<button data-r="${i}" ${q.every(([b,k])=>(inv[b]||0)>=k)?'':'disabled'}><img src="${icon[o]}" alt=""><span>${n} ${B[o].n}<br><small>da ${q.map(([b,k])=>k+' '+B[b].n).join(' + ')}</small></span></button>`).join('')}
 let bagOpen=false;
 function openBag(){bagOpen=true;stopInput();if(document.pointerLockElement)document.exitPointerLock();bagUI();$('panel').hidden=false}
 function closeBag(){bagOpen=false;$('panel').hidden=true;lock()}
 $('shut').onclick=closeBag;$('panel').onclick=e=>{if(e.target===$('panel'))closeBag()};
-$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=+b.dataset.b,o=slots.indexOf(id);if(o>=0)slots[o]=slots[sel];slots[sel]=id;bar();unsaved=true;closeBag()};
-$('rec').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const [o,n,q]=REC[b.dataset.r];q.forEach(([k,c])=>inv[k]-=c);gain(o,n);made[o]=1;snd('place',o);check();bagUI();unsaved=true};
+$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;let id=+b.dataset.b;if(B[id].dig)id=MART;const o=slots.indexOf(id);if(o>=0)slots[o]=slots[sel];slots[sel]=id;bar();unsaved=true;closeBag()};
+$('rec').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const [o,n,q]=REC[b.dataset.r];q.forEach(([k,c])=>inv[k]-=c);gain(o,n);made[o]=1;bar();snd('place',o);check();bagUI();unsaved=true};
 let made={};
-const GOALS=[['Raccogli 5 tronchi: vai vicino a un albero e tieni premuto il martello',()=>(inv[TRONCO]||0)>=5||made[ASSI]],['Apri lo zaino e fabbrica le assi',()=>made[ASSI]],['Prima di notte, fabbrica una spada di legno',()=>made[SPADA]||made[SPADA2]],['Raccogli pietra e fabbrica i mattoni',()=>made[MATTONI]],['Costruisci un rifugio: piazza 40 blocchi',()=>built>=40],['Scava in profondità e trova un cristallo',()=>inv[CRISTALLO]>0||made[LANTERNA]],['Fabbrica le lanterne con cristallo e assi',()=>made[LANTERNA]],['Illumina la notte: piazza 3 lanterne',()=>placedLamps>=3],['Sconfiggi 3 ombre di notte',()=>kills>=3]];
+const GOALS=[['Raccogli 5 tronchi: scegli il martello e tocca un albero',()=>(inv[TRONCO]||0)>=5||made[ASSI]],['Apri lo zaino e fabbrica le assi',()=>made[ASSI]],['Prima di notte, fabbrica una spada di legno',()=>made[SPADA]||made[SPADA2]],['Raccogli pietra e fabbrica i mattoni',()=>made[MATTONI]],['Costruisci un rifugio: piazza 40 blocchi',()=>built>=40],['Scava in profondità e trova un cristallo',()=>inv[CRISTALLO]>0||made[LANTERNA]],['Fabbrica le lanterne con cristallo e assi',()=>made[LANTERNA]],['Illumina la notte: piazza 3 lanterne',()=>placedLamps>=3],['Sconfiggi 3 ombre di notte',()=>kills>=3]];
 function check(){if(mode==='A'){let up=false;while(goal<GOALS.length&&GOALS[goal][1]()){goal++;up=true}if(up){toast(goal<GOALS.length?'Obiettivo raggiunto!':'Hai finito tutti gli obiettivi: l\'isola è tua');snd('win')}}goalUI()}
 function goalUI(){$('goal').hidden=mode==='C';$('goal').textContent=goal<GOALS.length?GOALS[goal][0]+(goal===4?` (${Math.min(40,built)})`:goal===7?` (${placedLamps})`:goal===8?` (${kills})`:''):'Isola completata'}
 
 /* ---------- Comandi ---------- */
 let touchUI=matchMedia('(pointer:coarse)').matches;
 function ui(){$('stick').hidden=!touchUI;$('acts').hidden=!touchUI;$('cross').hidden=touchUI;$('fly').hidden=mode!=='C';$('down').hidden=!(mode==='C'&&P.fly);$('fly').setAttribute('aria-pressed',P.fly);
- $('keys').textContent=touchUI?'Tieni premuto il martello per scavare, tocca per piazzare, trascina per guardarti intorno.':'WASD per muoverti, spazio per saltare, clic sinistro scava, destro piazza o colpisce, E apre lo zaino.'}
-function stopInput(){input.f=input.s=0;input.up=input.dn=false;for(const k in keys)keys[k]=false;dig=null;ptr.clear();$('knob').style.transform=''}
+ $('keys').textContent=touchUI?'Con il martello tocchi un blocco e lo rompi, con un blocco tocchi e lo piazzi. Trascina per guardarti intorno.':'WASD per muoverti, spazio per saltare, clic sinistro scava, destro piazza o colpisce, E apre lo zaino.'}
+function stopInput(){input.f=input.s=0;input.up=input.dn=false;for(const k in keys)keys[k]=false;dig=null;todo=[];ptr.clear();$('knob').style.transform=''}
 const ptr=new Map();
 const ndc=e=>[e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2];
 const locked=()=>document.pointerLockElement===cv;
@@ -522,7 +527,7 @@ cv.addEventListener('pointerdown',e=>{if(!playing||bagOpen)return;audio();const 
  if(locked()){if(e.button===2)place(0,0);else if(e.button===0&&near(3.8).length)strike();else if(e.button===0)dig={nx:0,ny:0,t:0};return}
  if(!t)lock();try{cv.setPointerCapture(e.pointerId)}catch{}
  const o={x:e.clientX,y:e.clientY,mv:0,t0:performance.now(),dig:false,btn:e.button};ptr.set(e.pointerId,o);
- o.tm=setTimeout(()=>{if(ptr.get(e.pointerId)===o&&o.mv<12&&!dig&&!locked()){o.dig=true;const [nx,ny]=ndc({clientX:o.x,clientY:o.y});dig={nx,ny,t:0};navigator.vibrate?.(12)}},260)});
+ o.tm=setTimeout(()=>{if(ptr.get(e.pointerId)===o&&o.mv<12&&(!dig||dig.once)&&!locked()){o.dig=true;const [nx,ny]=ndc({clientX:o.x,clientY:o.y});dig={nx,ny,t:0};navigator.vibrate?.(12)}},260)});
 cv.addEventListener('pointermove',e=>{if(locked()){look(e.movementX,e.movementY,.0024);return}const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;o.mv+=Math.hypot(dx,dy);
  if(o.dig){[dig.nx,dig.ny]=ndc(e)}else look(dx,dy,.0058)});
 const end=e=>{if(e.pointerType==='mouse'&&locked()){dig=null;return}const o=ptr.get(e.pointerId);if(!o)return;ptr.delete(e.pointerId);clearTimeout(o.tm);if(o.dig)dig=null;else if(e.type==='pointerup'&&o.mv<12&&performance.now()-o.t0<300&&(touchUI||o.btn===2)){place(...ndc(e))}};
@@ -531,7 +536,7 @@ for(const n of ['contextmenu','selectstart','gesturestart','dblclick'])addEventL
 {const s=$('stick');let id=null;const mv=e=>{if(e.pointerId!==id)return;const r=s.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/46,y=(e.clientY-r.top-r.height/2)/46;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}input.s=Math.abs(x)<.12?0:x;input.f=Math.abs(y)<.12?0:-y;$('knob').style.transform=`translate(${x*40}px,${y*40}px)`};
  s.addEventListener('pointerdown',e=>{audio();id=e.pointerId;try{s.setPointerCapture(id)}catch{}mv(e)});s.addEventListener('pointermove',mv);const up=e=>{if(e.pointerId!==id)return;id=null;input.f=input.s=0;$('knob').style.transform=''};s.addEventListener('pointerup',up);s.addEventListener('pointercancel',up)}
 for(const [i,k] of [['jump','up'],['down','dn']]){const b=$(i);b.addEventListener('pointerdown',e=>{audio();input[k]=true;try{b.setPointerCapture(e.pointerId)}catch{}});for(const n of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(n,()=>input[k]=false)}
-{const b=$('ham');let id=null;b.addEventListener('pointerdown',e=>{e.preventDefault();audio();id=e.pointerId;dig={front:true,nx:0,ny:0,t:0};try{b.setPointerCapture(id)}catch{}});for(const n of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(n,()=>{if(id!==null){id=null;if(dig&&dig.front)dig=null}})}
+{const b=$('ham');let id=null;b.addEventListener('pointerdown',e=>{e.preventDefault();audio();id=e.pointerId;dig={front:true,nx:0,ny:0,t:0};try{b.setPointerCapture(id)}catch{}});for(const n of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(n,()=>{if(id!==null){id=null;if(dig&&dig.front){const c=dig.n?null:front().c;const t=dig.t;dig=c?{fix:c,once:true,t,c:c.join()}:null}}})}
 $('hit').addEventListener('pointerdown',e=>{e.preventDefault();strike()});
 const fly=()=>{if(mode!=='C')return;P.fly=!P.fly;P.vy=P.fly?3:0;ui()};$('fly').onclick=fly;
 let lastSp=0;
@@ -559,8 +564,8 @@ async function build(saved){ready=false;$('play').disabled=true;$('fresh').hidde
  populate();const o=chunks.map((c,k)=>k).sort((a,b)=>Math.hypot(chunks[a].x*16+8-P.x,chunks[a].z*16+8-P.z)-Math.hypot(chunks[b].x*16+8-P.x,chunks[b].z*16+8-P.z));
  const near=o.filter(k=>cdist(chunks[k])<72);for(let i=0;i<near.length;i++){mesh(near[i]);if(i%12===11){$('play').textContent=`Creo l'isola… ${75+Math.round(i/near.length*25)}%`;await pause()}}
  ready=true;$('play').disabled=false;$('play').textContent=saved?'Continua':'Gioca';$('fresh').hidden=$('lift').hidden=!saved}
-function setMode(m){mode=m;inv[MART]=1;if(m==='A')P.fly=false;$('mA').setAttribute('aria-pressed',m==='A');$('mC').setAttribute('aria-pressed',m==='C');$('desc').textContent=N<BIG?'Questa è la tua isola piccola. Per quella grande con le pianure tocca Nuova isola.':m==='A'?'Raccogli i materiali, fabbrica e segui gli obiettivi.':'Tutti i blocchi infiniti, e puoi volare.';
- if(m==='C'&&slots.every(s=>!s))slots=[ASSI,MATTONI,TEGOLE,VETRO,LANTERNA,PESCO];foes=[];ui();bar();hearts();goalUI()}
+function setMode(m){mode=m;inv[MART]=1;slots=slots.map(b=>b&&B[b].dig?MART:b);if(!slots.includes(MART)){slots=[MART,...slots];const e=slots.lastIndexOf(0);slots.splice(e>0?e:6,1);sel=0}if(m==='A')P.fly=false;$('mA').setAttribute('aria-pressed',m==='A');$('mC').setAttribute('aria-pressed',m==='C');$('desc').textContent=N<BIG?'Questa è la tua isola piccola. Per quella grande con le pianure tocca Nuova isola.':m==='A'?'Raccogli i materiali, fabbrica e segui gli obiettivi.':'Tutti i blocchi infiniti, e puoi volare.';
+ if(m==='C'&&slots.every(s=>!s||s===MART))slots=[MART,ASSI,MATTONI,TEGOLE,VETRO,LANTERNA];foes=[];ui();bar();hearts();goalUI()}
 $('mA').onclick=()=>setMode('A');$('mC').onclick=()=>setMode('C');
 function start(){if(!ready)return;audio();playing=started=true;$('menu').hidden=true;$('hud').hidden=false;setMode(mode);if(hit(P.x,P.y,P.z))toSurface();cd=4.4;lock();save()}
 $('play').onclick=start;
