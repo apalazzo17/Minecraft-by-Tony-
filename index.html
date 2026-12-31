@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Zolla, isola a blocchi</title>
-<meta name="claude:search" content="Gioco 3D a blocchi in terza persona ambientato su un'isola: si esplora, si scava, si raccolgono materiali e si costruisce. Ha una modalità avventura con ricette e obiettivi e una modalità creativa con volo e blocchi infiniti, giorno e notte, grotte, cristalli, animaletti e creature notturne da affrontare con la spada. Funziona con tocco o tastiera e mouse. Genere sandbox voxel, simile a Minecraft.">
+<meta name="claude:search" content="Gioco 3D a blocchi in terza persona ambientato su una grande isola con pianure, boschi e montagne: si esplora, si scava, si raccolgono materiali e si costruisce. Ha una modalità avventura con ricette e obiettivi e una modalità creativa con volo e blocchi infiniti, giorno e notte, grotte, cristalli, animaletti e creature notturne da affrontare con la spada. Funziona con tocco o tastiera e mouse. Genere sandbox voxel, simile a Minecraft.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#2c1c3d">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Rubik:wght@400;500;700&display=swap">
@@ -113,7 +113,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script>
 {
 const $=id=>document.getElementById(id);
-const N=160,H=64,SEA=22,FLOOR=13,NN=N*N,CS=16,CN=N/CS;
+const H=64,SEA=22,FLOOR=13,CS=16,BIG=320;let N=160,NN=N*N,CN=N/CS; /* N: lato dell'isola; le partite vecchie restano a 160 */
 
 /* ---------- Blocchi: nome, facce [sopra, lato, sotto], durezza in secondi ---------- */
 const B=[null,
@@ -205,7 +205,7 @@ function fill(b,a,n,mode){gl.bindBuffer(gl.ARRAY_BUFFER,b.vb);gl.bufferData(gl.A
 function draw(b){if(!b.q)return;gl.bindVertexArray(b.va);gl.drawElements(gl.TRIANGLES,b.q*6,gl.UNSIGNED_INT,0)}
 
 /* ---------- Mondo ---------- */
-const W=new Uint8Array(NN*H),SK=new Uint8Array(NN*H),BL=new Uint8Array(NN*H);
+let W,SK,BL;
 let seed=1,edits=new Map(),spawn=[80,40,80];
 const ix=(x,y,z)=>x+z*N+y*NN;
 const inW=(x,z)=>x>=0&&z>=0&&x<N&&z<N;
@@ -215,33 +215,36 @@ const sm=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
 function n2(x,y,s){const i=Math.floor(x),j=Math.floor(y),u=sm(x-i),v=sm(y-j);return mix(mix(h2(i,j,s),h2(i+1,j,s),u),mix(h2(i,j+1,s),h2(i+1,j+1,s),u),v)}
 function n3(x,y,z){const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z),u=sm(x-i),v=sm(y-j),w=sm(z-k);const f=c=>mix(mix(h2(i,j,k+c),h2(i+1,j,k+c),u),mix(h2(i,j+1,k+c),h2(i+1,j+1,k+c),u),v);return mix(f(0),f(1),w)}
 const fbm=(x,y,s)=>n2(x,y,s)*.55+n2(x*2.1,y*2.1,s+1)*.28+n2(x*4.3,y*4.3,s+2)*.17;
-function generate(){
- W.fill(0);const ht=new Int16Array(NN);
- for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+async function generate(){const big=N>200;
+ W.fill(0);const ht=new Int16Array(NN),flat=new Uint8Array(NN);
+ for(let z=0;z<N;z++){if(big&&z%20===19){$('play').textContent=`Creo l'isola… ${Math.round(z/N*70)}%`;await pause()}for(let x=0;x<N;x++){
   const dx=(x-N/2)/(N/2),dz=(z-N/2)/(N/2),r=Math.hypot(dx,dz)+(fbm(x*.05,z*.05,40)-.5)*.35;
   const m=sm(Math.max(0,Math.min(1,(.96-r)/.45)));
   const hill=fbm(x*.03,z*.03,10),mt=Math.pow(Math.max(0,fbm(x*.022+7,z*.022,20)-.47)*3.1,1.35);
-  let h=FLOOR+m*(6+hill*13+mt*34);const e=Math.min(x,z,N-1-x,N-1-z);if(e<4)h=FLOOR;h=Math.max(FLOOR,Math.min(56,Math.round(h)));ht[x+z*N]=h;
+  let h=FLOOR+m*(6+hill*13+mt*34);
+  if(big){/* pianure: una al centro, dove si parte, e altre sparse */
+   const c=Math.hypot(x-N/2,z-N/2),pl=sm(Math.max(0,Math.min(1,Math.max((n2(x*.0125+3,z*.0125,30)-.44)/.13,(52-c+n2(x*.06,z*.06,31)*14)/16))));
+   h=mix(h,FLOOR+m*(n2(x*.018,z*.018,32)>.62?13:12),pl);flat[x+z*N]=pl>.8?1:0}const e=Math.min(x,z,N-1-x,N-1-z);if(e<4)h=FLOOR;h=Math.max(FLOOR,Math.min(56,Math.round(h)));ht[x+z*N]=h;
   for(let y=0;y<=h;y++){let b=y===0?MADRE:y<h-3?PIETRA:TERRA;
    if(y>=h-3&&h<=SEA+1)b=SABBIA;else if(y===h)b=h>44?NEVE:h>38?PIETRA:ERBA;else if(y>=h-3&&h>38)b=PIETRA;
    if(y>1&&y<h-5){const a=n3(x*.075,y*.12,z*.075),c=n3(x*.075+50,y*.12,z*.075+50);
     if(Math.abs(a-.5)<.055&&Math.abs(c-.5)<.075)b=0;else if(b===PIETRA&&y<20&&h2(x>>1,(y>>1)+500,z>>1)>.988&&h2(x,y+900,z)>.35)b=CRISTALLO}
    W[ix(x,y,z)]=b}
-  for(let y=h+1;y<=SEA;y++)W[ix(x,y,z)]=ACQUA}
+  for(let y=h+1;y<=SEA;y++)W[ix(x,y,z)]=ACQUA}}
  const put=(x,y,z,b)=>{if(inW(x,z)&&y<H&&(!W[ix(x,y,z)]||B[W[ix(x,y,z)]].x))W[ix(x,y,z)]=b};
  for(let z=4;z<N-4;z++)for(let x=4;x<N-4;x++){const h=ht[x+z*N],g=W[ix(x,h,z)];if(g!==ERBA&&g!==NEVE)continue;
   const wood=fbm(x*.045,z*.045,60),r=h2(x,z,77),peach=n2(x*.03,z*.03,90)>.55;
-  if(r<(wood>.52?.032:.004)&&!(Math.abs(x-80)<3&&Math.abs(z-80)<3)){
+  if(r<(flat[x+z*N]?.0016:wood>.52?.032:.004)&&!(Math.abs(x-N/2)<3&&Math.abs(z-N/2)<3)){
    W[ix(x,h,z)]=TERRA;const q=h2(x,z,78);
    if(h>34){const th=6+(q*3|0);for(let k=1;k<=th;k++)W[ix(x,h+k,z)]=TRONCO;for(let k=2;k<=th+1;k++){const R=k>th?0:(th+1-k)%3===2?2:(th+1-k)%3===1?1:k<4?2:1;for(let a=-R;a<=R;a++)for(let c=-R;c<=R;c++)if(Math.abs(a)+Math.abs(c)<=R+(R>1?1:0))put(x+a,h+k,z+c,PINO)}}
    else{const th=4+(q*3|0),L=peach?PESCO:FOGLIE,R=peach?3:2.5;for(let k=1;k<=th;k++)W[ix(x,h+k,z)]=TRONCO;for(let k=-2;k<=2;k++)for(let a=-3;a<=3;a++)for(let c=-3;c<=3;c++)if(a*a+c*c+k*k*(peach?2.2:1.4)<R*R+h2(x+a,z+c,k+99)*1.6-.4)put(x+a,h+th+k,z+c,L)}}
   else if(g===ERBA){if(r>.93)put(x,h+1,z,CIUFFO);else if(r>.915)put(x,h+1,z,peach?GENZ:MARG)}}
- let best=1e9;for(let z=20;z<N-20;z++)for(let x=20;x<N-20;x++){const h=ht[x+z*N];if(W[ix(x,h,z)]!==ERBA||W[ix(x,h+2,z)]||h>32)continue;let busy=0;for(let a=-3;a<=3;a++)for(let c=-3;c<=3;c++)for(let k=2;k<6;k++)if(solid[W[ix(x+a,h+k,z+c)]])busy++;if(busy>3)continue;const s=Math.hypot(x-84,z-92)+Math.abs(h-26)*2;if(s<best){best=s;spawn=[x+.5,h+1.01,z+.5]}}
+ let best=1e9;for(let z=20;z<N-20;z++)for(let x=20;x<N-20;x++){const h=ht[x+z*N];if(W[ix(x,h,z)]!==ERBA||W[ix(x,h+2,z)]||h>32)continue;let busy=0;for(let a=-3;a<=3;a++)for(let c=-3;c<=3;c++)for(let k=2;k<6;k++)if(solid[W[ix(x+a,h+k,z+c)]])busy++;if(busy>3)continue;const s=Math.hypot(x-N/2-4,z-N/2-12)+Math.abs(h-26)*2;if(s<best){best=s;spawn=[x+.5,h+1.01,z+.5]}}
  for(const [k,v] of edits)W[k]=v}
 
 /* luce: riempimento a coda, su tutto il mondo o su un riquadro */
-const QM=(1<<21)-1,Q=new Int32Array(QM+1);
-const D6=[1,-1,N,-N,NN,-NN];
+const QM=(1<<22)-1,Q=new Int32Array(QM+1);
+let D6;
 function flood(A,qh,qt,x0,x1,z0,z1){while(qh!==qt){const i=Q[qh++];qh&=QM;const l=A[i];if(l<2)continue;const x=i%N,z=(i/N|0)%N,y=i/NN|0;
  for(let d=0;d<6;d++){if(d===0&&x>=x1||d===1&&x<=x0||d===2&&z>=z1||d===3&&z<=z0||d===4&&y>=H-1||d===5&&y<=0)continue;
   if(d>3&&(x<x0||x>x1||z<z0||z>z1))continue;if(d<2&&(z<z0||z>z1)||(d===2||d===3)&&(x<x0||x>x1))continue;
@@ -250,7 +253,10 @@ function relight(x0,x1,z0,z1){x0=Math.max(0,x0);z0=Math.max(0,z0);x1=Math.min(N-
  const full=x0===0&&z0===0&&x1===N-1&&z1===N-1,w=x1-x0+1,old=full?null:[new Uint8Array(w*(z1-z0+1)*H),new Uint8Array(w*(z1-z0+1)*H)];
  if(old){let k=0;for(let y=0;y<H;y++)for(let z=z0;z<=z1;z++){const i=ix(x0,y,z);old[0].set(SK.subarray(i,i+w),k);old[1].set(BL.subarray(i,i+w),k);k+=w}}
  let qt=0;const ring=A=>{for(let y=0;y<H;y++){for(let x=x0;x<=x1;x++){if(z0>0)A[ix(x,y,z0-1)]>1&&(Q[qt++]=ix(x,y,z0-1));if(z1<N-1)A[ix(x,y,z1+1)]>1&&(Q[qt++]=ix(x,y,z1+1))}for(let z=z0;z<=z1;z++){if(x0>0)A[ix(x0-1,y,z)]>1&&(Q[qt++]=ix(x0-1,y,z));if(x1<N-1)A[ix(x1+1,y,z)]>1&&(Q[qt++]=ix(x1+1,y,z))}}};
- for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){let l=15;for(let y=H-1;y>=0;y--){const i=ix(x,y,z),b=W[i];if(opaque[b])l=0;else l=Math.max(0,l-att[b]);SK[i]=l;if(l>1&&(y<58))Q[qt++]=i}}
+ const hh=z1-z0+1,tp=new Uint8Array(w*hh);
+ for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){let l=15,t=0;for(let y=H-1;y>=0;y--){const i=ix(x,y,z),b=W[i];if(opaque[b])l=0;else l=Math.max(0,l-att[b]);if(l<15&&!t)t=y+1;SK[i]=l}tp[x-x0+(z-z0)*w]=t}
+ /* in coda solo le celle che possono illuminare un vicino */
+ for(let z=0;z<hh;z++)for(let x=0;x<w;x++){const k=x+z*w,t=x&&z&&x<w-1&&z<hh-1?Math.min(H-1,Math.max(tp[k],tp[k-1],tp[k+1],tp[k-w],tp[k+w])+1):H-1;for(let y=0;y<=t;y++){const i=ix(x+x0,y,z+z0);if(SK[i]>1)Q[qt++]=i}}
  ring(SK);flood(SK,0,qt&QM,x0,x1,z0,z1);
  qt=0;for(let y=0;y<H;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const i=ix(x,y,z),g=glow[W[i]];BL[i]=g;if(g)Q[qt++]=i}
  ring(BL);flood(BL,0,qt&QM,x0,x1,z0,z1);
@@ -259,8 +265,12 @@ function relight(x0,x1,z0,z1){x0=Math.max(0,x0);z0=Math.max(0,z0);x1=Math.min(N-
 /* ---------- Costruzione delle superfici ---------- */
 const FACE=[[1,0,0, 0,0,-1, 0,1,0,.8],[-1,0,0, 0,0,1, 0,1,0,.72],[0,1,0, 1,0,0, 0,0,-1,1],[0,-1,0, 1,0,0, 0,0,1,.55],[0,0,1, 1,0,0, 0,1,0,.88],[0,0,-1, -1,0,0, 0,1,0,.66]];
 const CO=[[-1,-1],[1,-1],[1,1],[-1,1]];
-const chunks=[];for(let k=0;k<CN*CN;k++)chunks.push({x:k%CN,z:k/CN|0,o:null,w:null,dirty:false,top:H});
-const queue=new Set();
+let chunks=[];const queue=new Set();
+const drop=c=>{for(const b of [c.o,c.w])if(b){gl.deleteBuffer(b.vb);gl.deleteVertexArray(b.va)}c.o=c.w=null};
+function setSize(n){chunks.forEach(drop);queue.clear();N=n;NN=n*n;CN=n/CS;D6=[1,-1,N,-N,NN,-NN];W=new Uint8Array(NN*H);SK=new Uint8Array(NN*H);BL=new Uint8Array(NN*H);chunks=[];for(let k=0;k<CN*CN;k++)chunks.push({x:k%CN,z:k/CN|0,o:null,w:null,top:H});seaRing()}
+const cdist=c=>Math.hypot(c.x*16+8-P.x,c.z*16+8-P.z);
+/* solo i pezzi vicini restano in memoria */
+function stream(){let best=null,bd=118;for(const c of chunks){const d=cdist(c);if(c.o){if(d>150)drop(c)}else if(d<bd){bd=d;best=c}}if(best)mesh(best.x+best.z*CN)}
 const touch=(x,z)=>{for(let a=-1;a<=1;a+=2)for(let c=-1;c<=1;c+=2){const X=x+a>>4,Z=z+c>>4;if(X>=0&&Z>=0&&X<CN&&Z<CN)queue.add(X+Z*CN)}};
 let OA=new Float32Array(MAXQ*36),WA=new Float32Array(20000*36);
 const ao=[.5,.68,.84,1],vL=new Float32Array(12);
@@ -286,7 +296,7 @@ function mesh(k){const c=chunks[k],X0=c.x*CS,Z0=c.z*CS;let on=0,wn=0,top=0;
    if(wa)wn=o;else on=o}}
  c.o=c.o||buf();c.w=c.w||buf();fill(c.o,OA,on);fill(c.w,WA,wn);c.top=top+1;queue.delete(k)}
 /* mare e fondale oltre il bordo */
-const seaF=buf(),seaW=buf();{const R=220,rects=[[-R,-R,N+R,0],[-R,N,N+R,N+R],[-R,0,0,N],[N,0,N+R,N]];
+const seaF=buf(),seaW=buf();function seaRing(){const R=220,rects=[[-R,-R,N+R,0],[-R,N,N+R,N+R],[-R,0,0,N],[N,0,N+R,N]];
  const mk=(y,la,s)=>{const a=[];for(const [x0,z0,x1,z1] of rects)for(const [x,z] of [[x0,z1],[x1,z1],[x1,z0],[x0,z0]])a.push(x,y,z,x,z,la,1,s,0);return new Float32Array(a)};
  fill(seaF,mk(FLOOR+1,T.sand,7),144);fill(seaW,mk(SEA+.88,T.water,15),144)}
 
@@ -310,10 +320,10 @@ function move(dt){
  const m=Math.hypot(f,s);if(m>1){f/=m;s/=m}
  const up=input.up||keys.Space,dn=input.dn||keys.ShiftLeft,sn=Math.sin(P.yaw),cs=Math.cos(P.yaw);
  P.wet=get(Math.floor(P.x),Math.floor(P.y+.5),Math.floor(P.z))===ACQUA;
- const v=P.fly?10:P.wet?2.9:4.6,tx=(-sn*f+cs*s)*v,tz=(-cs*f-sn*s)*v,k=1-Math.exp(-dt*(P.ground||P.fly?12:5));
+ const v=P.fly?10:P.wet?3.2:5.3,tx=(-sn*f+cs*s)*v,tz=(-cs*f-sn*s)*v,k=1-Math.exp(-dt*(P.ground||P.fly?12:5));
  P.vx+=(tx-P.vx)*k;P.vz+=(tz-P.vz)*k;
  if(P.fly)P.vy+=((up?8:0)-(dn?8:0)-P.vy)*k;
- else if(P.wet){P.vy+=((up?3.6:-1.6)-P.vy)*Math.min(1,dt*5)}
+ else if(P.wet){/* si galleggia; per immergersi si guarda in basso */const head=get(Math.floor(P.x),Math.floor(P.y+1.25),Math.floor(P.z))===ACQUA;P.vy+=((up?3.6:dn||P.pitch<-.75?-2:head?2.2:-.5)-P.vy)*Math.min(1,dt*5)}
  else{P.vy=Math.max(-38,P.vy-26*dt);if(up&&P.ground){P.vy=8.4;P.ground=false}}
  const n=Math.ceil(Math.max(Math.abs(P.vx),Math.abs(P.vy),Math.abs(P.vz))*dt/.3)||1,h=dt/n;let wall=false;
  for(let i=0;i<n;i++){
@@ -362,7 +372,7 @@ function place(nx,ny){const r=ray(nx,ny);if(aimed(foes,r,.95)){strike();return}c
 /* ---------- Animaletti: i batuffoli ---------- */
 let mobs=[];
 const ground=(x,y,z)=>{x=Math.floor(x);z=Math.floor(z);for(let e=Math.min(H-1,Math.floor(y+1.2));e>=0;e--)if(solid[get(x,e,z)])return e+1;return 0};
-function populate(){mobs=[];for(let t=0;t<900&&mobs.length<14;t++){const x=18+Math.random()*(N-36),z=18+Math.random()*(N-36);let y=H-1;while(y>0&&!solid[get(x|0,y,z|0)])y--;if(W[ix(x|0,y,z|0)]===ERBA)mobs.push({x,y:y+1,z,vy:0,a:Math.random()*7,go:0,joy:0,k:Math.random()<.4?T.furp:T.fur})}
+function populate(){mobs=[];for(let t=0;t<4000&&mobs.length<(N>200?40:14);t++){const x=18+Math.random()*(N-36),z=18+Math.random()*(N-36);let y=H-1;while(y>0&&!solid[get(x|0,y,z|0)])y--;if(W[ix(x|0,y,z|0)]===ERBA)mobs.push({x,y:y+1,z,vy:0,a:Math.random()*7,go:0,joy:0,k:Math.random()<.4?T.furp:T.fur})}
  if(mobs.length>1){const g=[spawn[0]+3,spawn[2]-4];const y=ground(g[0],spawn[1]+3,g[1]);if(y>SEA)Object.assign(mobs[0],{x:g[0],y,z:g[1],a:2.6})}}
 function live(dt){for(const m of mobs){m.go-=dt;m.joy=Math.max(0,m.joy-dt);if(m.go<-1.5-Math.random()*3){m.go=1+Math.random()*2.5;m.a+=(Math.random()-.5)*2.5}
   const g=ground(m.x,m.y,m.z);m.vy-=22*dt;m.y+=m.vy*dt;if(m.y<=g){m.y=g;m.vy=0;if(m.go>0||m.joy>0)m.vy=m.joy?5:3.4}
@@ -536,41 +546,41 @@ $('lift').onclick=()=>{toSurface();start()};
 
 /* ---------- Salvataggio ---------- */
 const KEY='zolla-1';
-const state=()=>({v:1,g:2,kills,seed,mode,edits:[...edits].flat(),p:[P.x,P.y,P.z,P.yaw,P.pitch,P.fly],inv,slots,sel,time,goal,made,built,placedLamps,sound});
+const state=()=>({v:1,g:2,n:N,kills,seed,mode,edits:[...edits].flat(),p:[P.x,P.y,P.z,P.yaw,P.pitch,P.fly],inv,slots,sel,time,goal,made,built,placedLamps,sound});
 function save(){unsaved=false;try{localStorage.setItem(KEY,JSON.stringify(state()))}catch{}}
-function restore(s){seed=s.seed;mode=s.mode;edits=new Map();for(let i=0;i<s.edits.length;i+=2)edits.set(s.edits[i],s.edits[i+1]);[P.x,P.y,P.z,P.yaw,P.pitch,P.fly]=s.p;({inv,slots,sel,time,goal,made,built,placedLamps,sound}=s);$('wav').style.display=sound?'':'none';kills=s.kills||0;oldGen=!s.g;if(oldGen&&goal>=2)goal++}
+function restore(s){setSize(s.n===BIG?BIG:160);seed=s.seed;mode=s.mode;edits=new Map();for(let i=0;i<s.edits.length;i+=2)edits.set(s.edits[i],s.edits[i+1]);[P.x,P.y,P.z,P.yaw,P.pitch,P.fly]=s.p;({inv,slots,sel,time,goal,made,built,placedLamps,sound}=s);$('wav').style.display=sound?'':'none';kills=s.kills||0;oldGen=!s.g;if(oldGen&&goal>=2)goal++}
 let oldGen=false;
 addEventListener('visibilitychange',()=>{if(document.hidden&&started)save()});
 const pause=()=>new Promise(r=>setTimeout(r,20));
 let ready=false,started=false;
-async function build(saved){ready=false;$('play').disabled=true;$('fresh').hidden=$('lift').hidden=true;$('play').textContent='Creo l\'isola…';await pause();generate();await pause();relight(0,N-1,0,N-1);
+async function build(saved){ready=false;$('play').disabled=true;$('fresh').hidden=$('lift').hidden=true;$('play').textContent='Creo l\'isola…';await pause();await generate();await pause();relight(0,N-1,0,N-1);
  if(!saved){[P.x,P.y,P.z]=spawn;P.vx=P.vy=P.vz=0;P.fly=false;P.pitch=-.22;let far=-1;for(let a=0;a<6.28;a+=.4){let d=0;for(;d<45;d++){const X=Math.floor(P.x-Math.sin(a)*d),Z=Math.floor(P.z-Math.cos(a)*d);if(solid[get(X,Math.floor(P.y+EYE+d*.06),Z)])break}if(d>far&&d<45||d===45&&far<45){far=d;P.yaw=a}}}
  if(saved&&oldGen)toSurface();P.a=P.yaw;camY=null;hp=6;foes=[];
  populate();const o=chunks.map((c,k)=>k).sort((a,b)=>Math.hypot(chunks[a].x*16+8-P.x,chunks[a].z*16+8-P.z)-Math.hypot(chunks[b].x*16+8-P.x,chunks[b].z*16+8-P.z));
- for(let i=0;i<o.length;i++){mesh(o[i]);if(i%10===9){$('play').textContent=`Creo l'isola… ${i+1}%`;await pause()}}
+ const near=o.filter(k=>cdist(chunks[k])<72);for(let i=0;i<near.length;i++){mesh(near[i]);if(i%12===11){$('play').textContent=`Creo l'isola… ${75+Math.round(i/near.length*25)}%`;await pause()}}
  ready=true;$('play').disabled=false;$('play').textContent=saved?'Continua':'Gioca';$('fresh').hidden=$('lift').hidden=!saved}
-function setMode(m){mode=m;inv[MART]=1;if(m==='A')P.fly=false;$('mA').setAttribute('aria-pressed',m==='A');$('mC').setAttribute('aria-pressed',m==='C');$('desc').textContent=m==='A'?'Raccogli i materiali, fabbrica e segui gli obiettivi.':'Tutti i blocchi infiniti, e puoi volare.';
+function setMode(m){mode=m;inv[MART]=1;if(m==='A')P.fly=false;$('mA').setAttribute('aria-pressed',m==='A');$('mC').setAttribute('aria-pressed',m==='C');$('desc').textContent=N<BIG?'Questa è la tua isola piccola. Per quella grande con le pianure tocca Nuova isola.':m==='A'?'Raccogli i materiali, fabbrica e segui gli obiettivi.':'Tutti i blocchi infiniti, e puoi volare.';
  if(m==='C'&&slots.every(s=>!s))slots=[ASSI,MATTONI,TEGOLE,VETRO,LANTERNA,PESCO];foes=[];ui();bar();hearts();goalUI()}
 $('mA').onclick=()=>setMode('A');$('mC').onclick=()=>setMode('C');
 function start(){if(!ready)return;audio();playing=started=true;$('menu').hidden=true;$('hud').hidden=false;setMode(mode);if(hit(P.x,P.y,P.z))toSurface();cd=4.4;lock();save()}
 $('play').onclick=start;
 let sure=0;$('fresh').onclick=async()=>{if(!sure){sure=1;$('fresh').textContent='Cancello quella attuale? Tocca di nuovo';setTimeout(()=>{sure=0;$('fresh').textContent='Nuova isola'},3500);return}
- seed=Math.random()*1e9|0;edits=new Map();inv={};slots=[0,0,0,0,0,0];sel=0;goal=built=placedLamps=kills=0;made={};time=.12;started=false;try{localStorage.removeItem(KEY)}catch{}setMode(mode);await build(false)};
+ seed=Math.random()*1e9|0;setSize(BIG);edits=new Map();inv={};slots=[0,0,0,0,0,0];sel=0;goal=built=placedLamps=kills=0;made={};time=.12;started=false;try{localStorage.removeItem(KEY)}catch{}setMode(mode);await build(false)};
 
 /* ---------- Ciclo ---------- */
 let last=0;
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000||.016),raw=now-last;last=now;
- if(!chunks[0].o&&!ready&&!chunks.some(c=>c.o)){return}
+ if(!chunks.some(c=>c.o))return;
  if(playing&&!bagOpen){move(dt);digging(dt);haunt(dt);time=(time+dt/(night()?300:480))%1}
  else if(!playing&&ready&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!started)P.yaw+=dt*.05;
- if(ready){live(dt);let n=0;for(const k of queue){mesh(k);if(++n>1)break}}
+ if(ready){live(dt);let n=0;for(const k of queue){if(!chunks[k].o){queue.delete(k);continue}mesh(k);if(++n>1)break}if(!n)stream()}
  parts=parts.filter(p=>{p.t-=dt;p.vy-=14*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;return p.t>0});
  render(dt,now);
  if(ready&&raw<200){slow+=raw>26?1:-.5;slow=Math.max(0,slow);if(slow>50&&scale>.75){scale*=.82;slow=0}}
  if(unsaved&&started&&now-(frame.s||0)>4000){frame.s=now;save()}}
-window.zolla={front,hammer,hit,haunt,toSurface,foes:()=>foes,hp:()=>hp,cam:()=>cam,move,input,strike,P,B,get,setBlocks,place,ray,mobs:()=>mobs,setTime:t=>time=t,gain,inv:()=>inv};
+window.zolla={size:()=>N,loaded:()=>chunks.filter(c=>c.o).length,front,hammer,hit,haunt,toSurface,foes:()=>foes,hp:()=>hp,cam:()=>cam,move,input,strike,P,B,get,setBlocks,place,ray,mobs:()=>mobs,setTime:t=>time=t,gain,inv:()=>inv};
 async function boot(d){let s=d&&d.v?d:null;if(!s)try{s=JSON.parse(localStorage.getItem(KEY))}catch{}
- if(s&&s.v===1){try{restore(s)}catch{s=null}}else s=null;if(!s)seed=Math.random()*1e9|0;
+ if(s&&s.v===1){try{restore(s)}catch{s=null}}else s=null;if(!s)setSize(BIG);if(!s)seed=Math.random()*1e9|0;
  started=!!s;setMode(mode);requestAnimationFrame(frame);await build(!!s);if(d&&d.playing)start()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>started?{...state(),playing}:{});
 hot?.ready?hot.ready(boot):boot(hot?.data??{});
